@@ -409,8 +409,10 @@ router.post("/verify-email", authRateLimit, (req, res) => {
         });
     }
 
+    // the frontend reports a conversion only for an address that wasn't confirmed before
+    const newlyVerified = !usersDb.findUserById(row.user_id)?.email_verified_at;
     usersDb.setEmailVerified(row.user_id);
-    res.json({ message: "Adres e-mail został potwierdzony. Dziękujemy!" });
+    res.json({ message: "Adres e-mail został potwierdzony. Dziękujemy!", newlyVerified });
 });
 
 router.post("/resend-verification", authenticate, passwordResetRateLimit, async (req, res) => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import api from "../api/client";
 import { AuthContext } from "./auth";
 import { clearSavedCars } from "../utils/gateOffline";
+import { pushDataLayerEvent } from "../utils/dataLayer";
 
 
 // Gate staff must be able to reopen /wjazd with no signal on the event day, so
@@ -85,6 +86,7 @@ export function AuthProvider({ children }) {
 
     async function register(payload) {
         const { data } = await api.post("/auth/register", payload);
+        pushDataLayerEvent("registration_success");
         setUser(data.user);
         return data.user;
     }

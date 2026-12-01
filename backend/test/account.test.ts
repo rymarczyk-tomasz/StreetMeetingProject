@@ -19,6 +19,7 @@ const {
     usersDb,
 } = require("./helpers");
 const siteContentDb = require("../src/db/siteContent");
+const emailTokensDb = require("../src/db/emailTokens");
 
 const ADMIN_INBOX = "org@streetshow.test";
 const edition = () => siteContentDb.getCurrentEdition();
@@ -90,6 +91,22 @@ describe("potwierdzenie e-maila przed zgłoszeniem", () => {
         const token = tokenFrom(mailsTo(email)[0], "/potwierdz-email");
         assert.equal((await api().post("/api/auth/verify-email").send({ token })).status, 200);
         assert.equal((await api().post("/api/auth/verify-email").send({ token })).status, 400);
+    });
+
+    // the frontend sends a conversion event only on newlyVerified
+    test("newlyVerified tylko przy pierwszym potwierdzeniu adresu", async () => {
+        const user = createUser({ verified: false });
+        const first = await api().post("/api/auth/verify-email").send({
+            token: emailTokensDb.createEmailToken(user.id, "verify").token,
+        });
+        assert.equal(first.status, 200);
+        assert.equal(first.body.newlyVerified, true);
+
+        const again = await api().post("/api/auth/verify-email").send({
+            token: emailTokensDb.createEmailToken(user.id, "verify").token,
+        });
+        assert.equal(again.status, 200);
+        assert.equal(again.body.newlyVerified, false);
     });
 
     test("ponowne zgłoszenie auta z poprzedniej edycji też wymaga potwierdzenia", async () => {

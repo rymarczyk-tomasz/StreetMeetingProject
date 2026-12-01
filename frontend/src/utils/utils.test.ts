@@ -14,7 +14,7 @@ import {
     tokenFromCode,
 } from "./gateOffline";
 import { buildEventJsonLd, formatEditionHours } from "./edition";
-import { consentModeState, hasCookieBanner } from "./cookieConsent";
+import { consentModeState, hasCookieBanner, marketingTransition } from "./cookieConsent";
 import { faqFirstNumbers } from "./faq";
 import { transformWordHtml } from "./wordPaste";
 
@@ -256,6 +256,13 @@ test("Consent Mode: statystyki i marketing osobno", () => {
     expect(consentModeState(["necessary", "analytics"]).analytics_storage).toBe("granted");
     expect(consentModeState(["necessary", "analytics"]).ad_storage).toBe("denied");
     expect(consentModeState(["necessary", "marketing"]).ad_user_data).toBe("granted");
+});
+
+test("zgoda marketingowa: zdarzenie tylko przy faktycznej zmianie", () => {
+    expect(marketingTransition(false, ["necessary", "marketing"])).toBe("granted");
+    expect(marketingTransition(true, ["necessary"])).toBe("revoked");
+    expect(marketingTransition(true, ["necessary", "analytics", "marketing"])).toBeNull();
+    expect(marketingTransition(false, ["necessary", "analytics"])).toBeNull();
 });
 
 test("faqFirstNumbers numeruje pytania przez kategorie", () => {

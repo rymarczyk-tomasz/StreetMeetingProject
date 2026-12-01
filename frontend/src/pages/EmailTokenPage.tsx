@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import api from "../api/client";
 import { useAuth } from "../context/auth";
 import { SimpleAuthLayout } from "../components/AuthLayout";
+import { pushDataLayerEvent } from "../utils/dataLayer";
 
 const ACTIONS = {
     verify: {
@@ -30,6 +31,8 @@ export default function EmailTokenPage({ action }: { action: "verify" | "change"
 
         api.post(endpoint, { token })
             .then(async ({ data }) => {
+                // only the request that really confirmed the address (the token is single-use)
+                if (action === "verify" && data.newlyVerified) pushDataLayerEvent("email_verification_success");
                 setResult({ message: data.message, error: "" });
                 await refreshUser();
             })
@@ -39,7 +42,7 @@ export default function EmailTokenPage({ action }: { action: "verify" | "change"
                     error: err.response?.data?.message || "Nie udało się potwierdzić adresu.",
                 }),
             );
-    }, [endpoint, refreshUser, token]);
+    }, [action, endpoint, refreshUser, token]);
 
     const shown = token ? result : { message: "", error: "Brak tokenu w linku. Użyj linku z wiadomości e-mail." };
 

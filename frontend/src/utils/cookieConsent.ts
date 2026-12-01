@@ -1,6 +1,7 @@
 // Cookie banner (vanilla-cookieconsent). Categories map to Google Consent Mode, which the tags in
 // Google Tag Manager read (public/js/consent.js sets the defaults and loads GTM on streetshow.pl).
 import api from "../api/client";
+import { gtag, pushDataLayerEvent } from "./dataLayer";
 
 type CookieValue = { categories: string[]; revision: number; consentId: string };
 type Library = typeof import("vanilla-cookieconsent");
@@ -107,16 +108,38 @@ const CONFIG = {
     },
 };
 
+// what a saved choice means for marketing, compared with the state before it
+export function marketingTransition(wasGranted: boolean, categories: string[]) {
+    const granted = categories.includes("marketing");
+    if (granted === wasGranted) return null;
+    return granted ? "granted" : "revoked";
+}
+
 let library: Library | null = null;
+// public/js/consent.js starts with marketing denied; a returning visitor's saved choice
+// is applied by onConsent at start-up, which is not a change
+let marketingGranted = false;
+// onFirstConsent fires right before onConsent for a visitor's first choice
+let firstChoice = false;
 
 function updateConsentMode(cookie: CookieValue) {
-    const w = window as any;
-    w.dataLayer = w.dataLayer || [];
-    // gtag() pushes its arguments object, not an array
-    (function gtag(..._args: unknown[]) {
-        // eslint-disable-next-line prefer-rest-params
-        w.dataLayer.push(arguments);
-    })("consent", "update", consentModeState(cookie.categories));
+    const state = consentModeState(cookie.categories);
+    gtag("consent", "update", state);
+    gtag("set", "ads_data_redaction", state.ad_storage === "denied");
+}
+
+function applyConsent(cookie: CookieValue, userChoice: boolean) {
+    updateConsentMode(cookie);
+    const transition = marketingTransition(marketingGranted, cookie.categories);
+    marketingGranted = cookie.categories.includes("marketing");
+    if (!userChoice || !transition) return;
+    if (transition === "granted") {
+        pushDataLayerEvent("marketing_consent_granted");
+    } else {
+        // Meta Pixel ignores Google Consent Mode, so tell an already loaded pixel directly
+        const fbq = (window as { fbq?: (...args: unknown[]) => void }).fbq;
+        if (typeof fbq === "function") fbq("consent", "revoke");
+    }
 }
 
 // anonymous record that the banner worked: random id, choice, revision; no IP
@@ -139,10 +162,18 @@ export async function startCookieConsent() {
     library = cookieConsent;
     await cookieConsent.run({
         ...CONFIG,
-        onConsent: ({ cookie }) => updateConsentMode(cookie),
-        onFirstConsent: ({ cookie }) => logConsent(cookie),
+        // on every page load with a saved choice, and right after the first choice
+        onConsent: ({ cookie }) => {
+            applyConsent(cookie, firstChoice);
+            firstChoice = false;
+        },
+        onFirstConsent: ({ cookie }) => {
+            firstChoice = true;
+            logConsent(cookie);
+        },
+        // only when the saved categories really changed
         onChange: ({ cookie }) => {
-            updateConsentMode(cookie);
+            applyConsent(cookie, true);
             logConsent(cookie);
         },
     });
